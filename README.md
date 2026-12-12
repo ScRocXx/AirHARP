@@ -18,9 +18,11 @@ No frameworks, no bundlers, no backend—just raw browser primitives working tog
 
 - **Core Runtime:** Native ES Modules (`index.html` + modular `js/*.js`), zero build step
 - **Computer Vision:** Vendored **MediaPipe Tasks Vision (`1.2.3`)** (`HandLandmarker` WebAssembly + `float16` local model in `models/hand_landmarker.task`), GPU delegate with automatic CPU fallback
-- **Signal Stabilization:** Custom **One Euro Filter** + two-frame hysteresis pinch state machine (`js/tracker.js`)
+- **Signal Stabilization:** Custom **One Euro Filter** + a depth-aware pinch detector with hysteresis, a short hold, and tracking-dropout recovery (`js/tracker.js`)
 - **Audio Synthesis:** **Web Audio API** with custom **Karplus–Strong** physical string modeling, fractional allpass tuning, LRU `AudioBuffer` caching, stereo panning, dynamics compression, and a procedural 3.2s stereo convolution reverb (`js/audio.js`)
 - **Visual Engine:** **HTML5 2D Canvas** with offscreen camera color-grading, additive (`lighter`) multi-pass glow, standing-wave physics, motion afterimages, and spark particles (`js/render.js`, `js/theme.js`)
+- **Notes Book:** a built-in songbook of scales and tunes that lays out its own harp and guides you note by note (`js/book.js`, `js/verse.js`)
+- **Typography:** **Jost** (SIL OFL), vendored in `fonts/`
 - **Recording:** `canvas.captureStream(30)` mixed with Web Audio's `MediaStreamDestination` via `MediaRecorder` (`js/recorder.js`)
 - **Hosting:** Static **GitHub Pages** (`.nojekyll`) with `serve.py` / `start.bat` / `start.sh` for local fallback
 
@@ -40,6 +42,8 @@ All inputs—webcam hands, mouse cursor, and multi-touch fingers (`js/pointer.js
 - **Pinch an end:** resizes and re-pitches the string live (or drags one peg onto the other to delete it in a puff of sparks).
 - **Pinch the middle:** mutes the ringing voice and bends the string until release—a slingshot pluck.
 
+Waving your hands around should never draw anything, so a pinch has to *mean it*. The thumb-to-index gap is measured with half-weighted depth (an edge-on open hand overlaps in 2D but not in 3D), the thumb must meet the index **tip** rather than the side of the finger, and the pinch has to hold for 3 frames while the hand isn't flying across the screen. A brand-new hand gets a 0.3s grace period, a hand that blinks out of tracking can be reclaimed within 0.5s, and if it never comes back the half-drawn string is cancelled instead of committed.
+
 ### Chapter 3: Synthesizing a Real String From Scratch
 When a string is plucked, `Harp` doesn't play a pre-recorded `.wav` file. It simulates a physical string via **Karplus–Strong synthesis** (`js/audio.js`):
 1. A short burst of filtered noise is **comb-notched** at the exact pluck point `pos` (plucking near an end sounds bright and nasal; plucking the middle sounds warm and hollow).
@@ -49,23 +53,29 @@ When a string is plucked, `Harp` doesn't play a pre-recorded `.wav` file. It sim
 ### Chapter 4: Making Sound Visible
 At the same instant, `Renderer` triggers a 4-harmonic **standing-wave** simulation along the string (`k = 1..4`, weighted by `sin(k * pi * pos) / k^2`), drawing not just the vibrating curve and layered additive glow, but also **two ghost afterimages** sampled `1/70`s and `2/70`s behind the current frame, plus directional sparks and twin light runners racing to the pegs.
 
+### Chapter 5: The Notes Book
+Press the book icon (or `B`) and a small panel opens on the right. Each chapter explains one scale—where it comes from and why it sounds the way it does—and offers short tunes to try, from originals like *Falling mist* to traditional melodies like *Sakura Sakura* and *Amazing Grace*. Press play and AirHARP clears the air, lays out exactly the strings that tune needs as a little harp (long, low strings on the left, note names underneath), and plays it once. Then it's your turn: the next string to pluck breathes amber, the note chips light up as you go, and finishing the tune sends light racing down every string.
+
 ---
 
 ## What I Learnt Making It
 
 1. **Never smooth the gesture trigger the same way you smooth the cursor.**
-   Smooth fingertips feel magical when drawing strings, *unless* you smooth the thumb-to-index pinch distance too—that adds lag right when you try to let go. Keeping the pinch ratio **raw** (`r = dist(thumb, index) / handSize`) and stabilizing it with hysteresis (`< 0.30` to engage, `> 0.46` to release) plus a 2-frame confirmation made pinching feel crisp and deliberate without false triggers.
+   Smooth fingertips feel magical when drawing strings, *unless* you smooth the thumb-to-index pinch distance too—that adds lag right when you try to let go. Keeping the pinch ratio **raw** (`r = dist(thumb, index) / handSize`) and stabilizing it with hysteresis (`< 0.30` to engage, `> 0.42` to release) plus a 3-frame confirmation made pinching feel crisp and deliberate.
 
 2. **Basic Karplus–Strong goes out of tune—allpass phase math fixes it.**
    A naive integer-sample delay loop drifts sharper or flatter as notes climb into upper octaves, and heavy lowpass damping shifts phase too. Calculating the exact phase delay of the lowpass filter at the fundamental frequency and compensating the fractional remainder with a solved allpass filter kept every scale (`Hirajōshi`, `In`, `Pentatonic`, `Minor`, `Dorian`) dead-on in tune.
 
 3. **Boundary hysteresis stops musical flicker.**
-   When dragging a string's endpoint right between two scale notes, tiny 1-pixel hand tremors make the note jitter back and forth violently. Adding a `0.22`-semitone hysteresis guard inside `snap()` (and ignoring pinches while a hand is moving faster than `1700 px/s`) eliminated accidental note-chatter completely.
+   When dragging a string's endpoint right between two scale notes, tiny 1-pixel hand tremors make the note jitter back and forth violently. Adding a `0.22`-semitone hysteresis guard inside `snap()` (and ignoring pinches while a hand is moving faster than `1100 px/s`) eliminated accidental note-chatter completely.
 
 4. **One abstraction (`agent`) beats three separate input handlers.**
    Early on, supporting webcam hands, mouse, and touch could have meant three tangled gesture codebases. Normalizing mouse and touch into the exact same `{ pinch, pinchPt, tips }` agent structure meant every feature—slingshot pulls, strums, endpoint dragging—automatically worked everywhere, even with no camera attached.
 
-5. **Static HTTPS unlocks the whole experience.**
+5. **A pinch in 2D isn't a pinch.**
+   My first version judged pinches from the flat 2D image, and simply moving my hands kept drawing strings: turn an open hand edge-on to the camera and the thumb and index tips overlap. I tested it by replaying real hand landmarks, rotated through every angle, through the gesture engine. About **21%** of those "just moving" sequences produced a phantom string. Adding half-weighted depth, a raw-depth cap, a tip-to-tip check, a short still hold, and cancelling drafts when tracking drops took that to **0%**, while 12 of 13 real pinches in the reference reel still registered.
+
+6. **Static HTTPS unlocks the whole experience.**
    Because browsers lock `getUserMedia` behind secure origins (`localhost` or HTTPS), requiring a local script (`start.sh` / `start.bat`) created friction whenever sharing or testing on a phone. Keeping the app 100% build-free with local vendored WASM and `.nojekyll` static assets means GitHub Pages turns a local experiment into an instant, private, link-clickable instrument.
 
 ---
@@ -73,6 +83,8 @@ At the same instant, `Renderer` triggers a 4-harmonic **standing-wave** simulati
 ## Scales & Music Guide
 
 Never played a harp or music theory before? Here is what the scales and controls actually mean—and how to sound great right away.
+
+Want the theory with something to play? Open the **notes book** (`B`): every scale below has its own chapter and tunes that set up their own strings.
 
 ### Choosing a Scale (`S` or keys `1`–`6`)
 
@@ -115,8 +127,9 @@ A **scale** is a curated set of notes that naturally sound good together. Pick o
 | **Pinch & drag an endpoint** | Resize / re-pitch (drag onto opposite end to remove) |
 | **Pinch string center, pull, release** | Mute while held, then slingshot pluck |
 | **Mouse / Touch** | Hover/swipe to pluck; drag or hold to draw/pull; 2-finger tap lays a string |
+| **Book icon / `B`** | Open the notes book: pick a tune, hear it, then play it on the glowing strings |
 
-**Keyboard:** `Z` Undo · `C` Clear · `R` Record clip · `S` Cycle scale (`1`–`6` select directly) · `H` Toggle hand skeleton
+**Keyboard:** `Z` Undo · `C` Clear · `R` Record clip · `S` Cycle scale (`1`–`6` select directly) · `H` Toggle hand skeleton · `B` Notes book
 
 **Run locally (optional):**
 - **Windows:** double-click `start.bat`
@@ -128,4 +141,6 @@ A **scale** is a curated set of notes that naturally sound good together. Pick o
 
 - Inspired by the air harp reel by **@sonicdeadhorse (鄭各均)**, made in TouchDesigner.
 - **MediaPipe Tasks Vision 1.2.3** by Google (Apache-2.0), vendored in `vendor/mediapipe` with usage logging disabled so nothing is sent anywhere.
+- **Jost** typeface by The Jost Project Authors (SIL Open Font License), in `fonts/` with its licence.
+- *Sakura Sakura*, *Amazing Grace* and *Scarborough Fair* are traditional, public-domain melodies; the other tunes were written for AirHARP.
 - Hand landmark model: Google's `hand_landmarker.task` (float16, v1), bundled in `models/` with fallback fetch from Google's storage if missing.

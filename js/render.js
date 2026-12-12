@@ -85,6 +85,7 @@ export class Renderer {
     this._vignette();
 
     for (const s of field.strings) this._string(s, t, dt, scale, busy);
+    if (this.labels) for (const s of field.strings) if (!s.held && !s.pull) this._tag(s, scale);
     for (const d of drafts) this._draft(d);
     this._particles(dt);
     for (const a of agents) this._agent(a, field, busy, debug);
@@ -176,6 +177,15 @@ export class Renderer {
       this._line(pts);
     }
 
+    // the next string a tune wants: a slow breathing halo
+    if (this.guide && this.guide.id === s.id) {
+      const b = 0.5 + 0.5 * Math.sin(t * 4.2);
+      x.globalCompositeOperation = 'lighter';
+      for (const [w, a] of [[22, 0.05 + 0.05 * b], [9, 0.12 + 0.12 * b], [3, 0.3 + 0.25 * b]]) {
+        x.strokeStyle = rgba(th.pinch, a); x.lineWidth = w; this._line([s.a, s.b]);
+      }
+    }
+
     // pegs
     x.globalCompositeOperation = 'source-over';
     for (const w of ['a', 'b']) {
@@ -200,6 +210,16 @@ export class Renderer {
       const n = { x: -(d.b.y - d.a.y) / L, y: (d.b.x - d.a.x) / L };
       this._label({ x: (d.a.x + d.b.x) / 2, y: (d.a.y + d.b.y) / 2 }, n, noteName(d.midi, Number.isInteger(d.midi) === false));
     }
+  }
+
+  // Note name under the lower end of a string (while the notes book is open).
+  _tag(s, scale) {
+    const x = this.ctx, low = s.a.y > s.b.y ? s.a : s.b, hi = low === s.a ? s.b : s.a;
+    const L = s.len || 1, ux = (low.x - hi.x) / L, uy = (low.y - hi.y) / L;
+    x.globalCompositeOperation = 'source-over';
+    x.font = this.theme.font; x.textAlign = 'center'; x.textBaseline = 'middle';
+    x.fillStyle = this.guide && this.guide.id === s.id ? this.theme.pinch : this.theme.label;
+    x.fillText(noteName(s.midi, !scale.pcs), low.x + ux * 16, low.y + uy * 16);
   }
 
   _label(p, n, text) {

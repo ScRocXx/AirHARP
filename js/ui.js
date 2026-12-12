@@ -1,4 +1,6 @@
 // AirHARP — chrome. Quiet, small, fades while playing.
+import { BOOK, BOOK_INTRO, prettyNote } from './book.js';
+
 const ico = (d, s = 20) =>
   `<svg viewBox="0 0 24 24" width="${s}" height="${s}" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 
@@ -11,17 +13,14 @@ const ICONS = {
   fsOut: ico('<path d="M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5"/>'),
   camoff: ico('<rect x="3" y="7" width="13" height="10" rx="2"/><path d="M16 11l5-3v8l-5-3"/><path d="M4 4l16 16"/>'),
   save: ico('<path d="M12 4v10M8 10l4 4 4-4M5 19h14"/>'),
+  book: ico('<path d="M12 7c-2-1.6-5-2-8-1.5v12.5c3-.5 6-.1 8 1.5 2-1.6 5-2 8-1.5V5.5C17 5 14 5.4 12 7zM12 7v12.5"/>'),
+  prev: ico('<path d="M14.5 6 8.5 12l6 6"/>', 18),
+  next: ico('<path d="M9.5 6l6 6-6 6"/>', 18),
+  play: ico('<path d="M8.5 5.8v12.4a.6.6 0 0 0 .92.5l9.6-6.2a.6.6 0 0 0 0-1L9.42 5.3a.6.6 0 0 0-.92.5z" fill="currentColor"/>', 16),
+  again: ico('<path d="M19 12a7 7 0 1 1-2.2-5.1"/><path d="M19.2 4.5v4.2h-4.2"/>', 16),
+  stop: ico('<rect x="6.5" y="6.5" width="11" height="11" rx="2" fill="currentColor"/>', 16),
   close: ico('<path d="M7 7l10 10M17 7 7 17"/>', 16)
 };
-
-const PORTRAIT = [
-  [40, 150, 150, 340], [110, 110, 260, 290], [520, 70, 450, 300], [580, 210, 500, 350],
-  [60, 920, 170, 650], [170, 960, 300, 710], [480, 940, 370, 700], [570, 890, 500, 670]
-];
-const STRINGS = [
-  [60, 470, 190, 100], [120, 530, 260, 150], [185, 575, 330, 235], [250, 600, 400, 330],
-  [940, 440, 830, 80], [880, 520, 735, 125], [800, 580, 665, 245]
-];
 
 const hint = `
 <svg viewBox="0 0 400 240" aria-hidden="true">
@@ -34,20 +33,22 @@ const hint = `
   <g class="h-c"><circle class="h-dot" r="3.6"/></g>
 </svg>`;
 
-const mark = `
-<svg class="mark" viewBox="0 0 445 120" role="img" aria-label="AirHARP">
-  <defs><linearGradient id="thr" x1="-180" x2="625" y1="0" y2="0" gradientUnits="userSpaceOnUse">
-    <stop offset="0" stop-color="#f3e9d8" stop-opacity="0"/><stop offset=".34" stop-color="#f3e9d8" stop-opacity=".4"/>
-    <stop offset=".66" stop-color="#f3e9d8" stop-opacity=".4"/><stop offset="1" stop-color="#f3e9d8" stop-opacity="0"/></linearGradient></defs>
-  <path class="thread" d="M-180 54H625"/>
-  <path class="stem" d="M19 98L44 28l25 70M29 70h30"/>
-  <path class="stem" d="M92 54v44"/><circle class="dot" cx="92" cy="34" r="3.6"/>
-  <path class="stem" d="M118 54v44M118 70q0-16 16-16h8"/>
-  <path class="stem" d="M176 28v70M220 28v70M176 62h44"/>
-  <path class="stem" d="M244 98l25-70 25 70M254 70h30"/>
-  <path class="stem" d="M318 28v70M318 28h24a17.5 17.5 0 0 1 0 35h-24m22 0l20 35"/>
-  <path class="stem" d="M384 28v70M384 28h24a17.5 17.5 0 0 1 0 35h-24"/>
-</svg>`;
+// The lid: a small harp drawn in strings. Pillar at left, neck curving over, soundboard below.
+// Strings are vertical; their tops follow y = 30 + 120t² along the neck, bottoms a straight slant.
+const HARP_N = 17;
+function harpArt() {
+  const X0 = 62, X1 = 338;
+  let g = '';
+  for (let i = 1; i <= HARP_N; i++) {
+    const t = i / HARP_N, x = (X0 + (X1 - X0) * t).toFixed(1);
+    const y0 = (30 + 150 * t * t).toFixed(1), y1 = (322 - 112 * t).toFixed(1);
+    g += `<g class="st" data-x="${x}" style="--i:${i - 1}"><line class="gl" x1="${x}" x2="${x}" y1="${y0}" y2="${y1}"/><line class="co" x1="${x}" x2="${x}" y1="${y0}" y2="${y1}"/><circle class="pg" cx="${x}" cy="${y0}" r="1.7"/></g>`;
+  }
+  return `<svg class="harp" viewBox="0 0 400 350" aria-hidden="true">
+    <path class="fr pl" d="M56 22V322M66 30V322"/><path class="fr nk" d="M56 22Q200 24 338 180"/><path class="fr sb" d="M56 322L338 210"/>
+    <path class="fr ft" d="M36 330H92"/>
+    <g class="strings">${g}</g></svg>`;
+}
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const mmss = (s) => {
@@ -60,30 +61,44 @@ export function createUI({ scales = [], scaleId } = {}) {
   let phase = 'intro', current = scaleId || (scales[0] && scales[0].id), count = 0;
   let idleT = 0, clipT = 0, menuOpen = false, recording = false, lastTime = '';
 
-  const tall = innerHeight > innerWidth;
   const root = document.createElement('div');
   root.id = 'ui';
   root.dataset.phase = phase;
   root.innerHTML = `
   <section class="veil">
-    <svg class="idle-art" viewBox="${tall ? '0 0 600 1000' : '0 0 1000 600'}" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-      ${(tall ? PORTRAIT : STRINGS).map(([a, b, c, d], i) => `<path class="s" d="M${a} ${b}L${c} ${d}"/><path class="g" style="animation-delay:${(i * 1.9) % 9}s" d="M${a} ${b}L${c} ${d}"/><circle cx="${a}" cy="${b}" r="2"/><circle cx="${c}" cy="${d}" r="2"/>`).join('')}
-    </svg>
-    ${mark}
-    <div class="slot">
-      <button class="begin" type="button">begin</button>
-      <div class="cap">camera and sound</div>
-      <div class="track" role="progressbar" aria-valuemin="0" aria-valuemax="100" data-ind><i></i></div>
+    <div class="lid">
+      ${harpArt()}
+      <div class="side">
+        <div class="word" role="img" aria-label="AirHARP"><span class="w1" aria-hidden="true">Air</span><span class="w2" aria-hidden="true">HARP</span></div>
+        <div class="slot">
+          <button class="begin" type="button">begin</button>
+          <div class="cap">camera and sound</div>
+          <div class="track" role="progressbar" aria-valuemin="0" aria-valuemax="100" data-ind><i></i></div>
+        </div>
+      </div>
     </div>
   </section>
   <div class="hint" aria-hidden="true">${hint}</div>
   <button class="tb camoff" type="button" title="Camera off. Try again" aria-label="Camera off. Try again">${ICONS.camoff}</button>
   <div class="chip" role="status"><a class="save" href="#" download>${ICONS.save}<span>Save clip</span></a><button class="tb dismiss" type="button" aria-label="Dismiss">${ICONS.close}</button></div>
+  <div class="bookwrap">
+    <aside class="book" id="airharp-book" aria-label="Notes" inert>
+      <header class="bh">
+        <button class="tb bprev" type="button" aria-label="Previous chapter">${ICONS.prev}</button>
+        <h2 class="bt" aria-live="polite"></h2>
+        <button class="tb bnext" type="button" aria-label="Next chapter">${ICONS.next}</button>
+        <button class="tb bhide" type="button" aria-label="Hide notes">${ICONS.close}</button>
+      </header>
+      <div class="dots" role="tablist" aria-label="Chapters"></div>
+      <div class="bb"></div>
+    </aside>
+  </div>
   <div class="dock" role="toolbar" aria-label="AirHARP">
     <div class="menu" role="listbox" aria-label="Scale"></div>
     <button class="tb scale" type="button" aria-haspopup="listbox" aria-expanded="false" aria-label="Scale">${ICONS.scale}<span></span></button>
     <i class="sep"></i>
     <button class="tb rec" type="button" aria-pressed="false" aria-label="Record">${ICONS.rec}<span class="t">00:00</span></button>
+    <button class="tb bk" type="button" aria-pressed="false" aria-expanded="false" aria-controls="airharp-book" aria-label="Notes" title="Notes (B)">${ICONS.book}</button>
     <button class="tb undo" type="button" aria-label="Undo" title="Undo" disabled>${ICONS.undo}</button>
     <button class="tb clear" type="button" aria-label="Clear" title="Clear" disabled>${ICONS.clear}</button>
     <button class="tb fs" type="button" aria-label="Fullscreen" title="Fullscreen"><span class="e">${ICONS.fsIn}</span><span class="x">${ICONS.fsOut}</span></button>
@@ -93,6 +108,7 @@ export function createUI({ scales = [], scaleId } = {}) {
   const $ = (s) => root.querySelector(s);
   const dock = $('.dock'), menu = $('.menu'), scaleBtn = $('.scale'), scaleLbl = $('.scale span');
   const recBtn = $('.rec'), recT = $('.rec .t'), undoBtn = $('.undo'), clearBtn = $('.clear'), fsBtn = $('.fs');
+  const bookBtn = $('.bk'), panel = $('.book'), bTitle = $('.bh .bt'), bBody = $('.bb'), bDots = $('.dots'), bPrev = $('.bprev'), bNext = $('.bnext');
   const chip = $('.chip'), save = $('.save'), track = $('.track'), hintEl = $('.hint');
 
   // ---- scale menu
@@ -191,7 +207,119 @@ export function createUI({ scales = [], scaleId } = {}) {
   chip.addEventListener('pointerenter', () => clearTimeout(clipT));
   chip.addEventListener('pointerleave', () => { if ('show' in chip.dataset) armChip(4000); });
 
+
+  // ---- notes book
+  const store = {
+    get(k) { try { return localStorage.getItem(k); } catch (_) { return null; } },
+    set(k, v) { try { localStorage.setItem(k, v); } catch (_) { /* private mode */ } },
+  };
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)');
+  const chapterOf = (id) => { const i = BOOK.findIndex((c) => c.scaleId === id); return i < 0 ? 0 : i; };
+  let chap = chapterOf(current), bookIsOpen = store.get('airharp.book') === '1', notifyRestore = bookIsOpen;
+  let vstate = null, rows = [];
+
+  bDots.innerHTML = BOOK.map((c, i) => `<button class="dot" type="button" role="tab" data-i="${i}" aria-label="${esc(c.title)}"></button>`).join('');
+  const dotEls = [...bDots.children];
+
+  function renderChapter(keepScroll) {
+    const c = BOOK[chap];
+    bTitle.textContent = c.title;
+    dotEls.forEach((d, i) => {
+      d.setAttribute('aria-selected', String(i === chap));
+      d.classList.toggle('live', BOOK[i].scaleId === current);
+    });
+    bBody.innerHTML = `
+      <p class="bn">${esc(c.notes)}</p>
+      <p class="bf">${esc(c.feel)}</p>
+      <p class="bx">${esc(c.text)}</p>
+      ${c.verses && c.verses.length ? `<ul class="vs">${c.verses.map((v, vi) => `
+        <li class="v" data-vi="${vi}" data-id="${esc(v.id)}" data-state="idle">
+          <div class="vh"><span class="vn">${esc(v.name)}</span>${v.trad ? '<span class="tr">trad.</span>' : ''}
+            <span class="va">
+              <button class="vb vplay" type="button" data-act="start" aria-label="Play ${esc(v.name)}">${ICONS.play}</button>
+              <button class="vb vagain" type="button" data-act="listen" aria-label="Listen again">${ICONS.again}</button>
+              <button class="vb vstop" type="button" data-act="stop" aria-label="Stop">${ICONS.stop}</button>
+            </span></div>
+          <ol class="nc">${v.notes.map(([n, b]) => `<li style="--b:${b}">${esc(prettyNote(n))}</li>`).join('')}</ol>
+        </li>`).join('')}</ul>` : ''}
+      <p class="bi">${esc(BOOK_INTRO)}</p>`;
+    rows = [...bBody.querySelectorAll('.v')];
+    if (!keepScroll) bBody.scrollTop = 0;
+    paintVerse(false);
+  }
+  function paintVerse(follow) {
+    rows.forEach((r) => {
+      const on = vstate && vstate.id === r.dataset.id;
+      const mode = on ? vstate.mode : 'idle';
+      r.dataset.state = mode;
+      const chips = r.querySelectorAll('.nc li');
+      chips.forEach((c, i) => {
+        const done = on && (mode === 'done' || i < vstate.index);
+        const cur = on && mode !== 'done' && i === vstate.index;
+        c.classList.toggle('done', !!done);
+        c.classList.toggle('cur', !!cur);
+        if (cur) { c.setAttribute('aria-current', 'step'); if (follow && bookIsOpen) c.scrollIntoView({ block: 'nearest', behavior: reduce.matches ? 'auto' : 'smooth' }); }
+        else c.removeAttribute('aria-current');
+      });
+    });
+  }
+  function gotoChapter(i, keepScroll) {
+    chap = (i + BOOK.length) % BOOK.length;
+    renderChapter(keepScroll);
+  }
+  bPrev.addEventListener('click', () => gotoChapter(chap - 1));
+  bNext.addEventListener('click', () => gotoChapter(chap + 1));
+  bDots.addEventListener('click', (e) => { const d = e.target.closest('.dot'); if (d) gotoChapter(+d.dataset.i); });
+  bBody.addEventListener('click', (e) => {
+    const b = e.target.closest('.vb');
+    if (!b) return;
+    const row = b.closest('.v'), ch = BOOK[chap], verse = ch.verses[+row.dataset.vi];
+    cb.verse && cb.verse({ chapter: ch, verse, action: b.dataset.act });
+  });
+  panel.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); setBook(false); bookBtn.focus({ preventScroll: true }); } });
+
+  function setBook(open, silent) {
+    open = !!open;
+    if (open === bookIsOpen) return;
+    if (open && !bookIsOpen) { chap = chapterOf(current); renderChapter(); }
+    bookIsOpen = open;
+    root.toggleAttribute('data-book', open);
+    panel.inert = !open;
+    bookBtn.setAttribute('aria-pressed', String(open));
+    bookBtn.setAttribute('aria-expanded', String(open));
+    store.set('airharp.book', open ? '1' : '0');
+    if (open) wake();
+    if (!silent) cb.bookToggle && cb.bookToggle(open);
+  }
+  bookBtn.addEventListener('click', () => setBook(!bookIsOpen));
+  $('.bhide').addEventListener('click', () => { setBook(false); });
+
+  renderChapter();
+  if (bookIsOpen) { root.setAttribute('data-book', ''); panel.inert = false; bookBtn.setAttribute('aria-pressed', 'true'); bookBtn.setAttribute('aria-expanded', 'true'); }
+
   paintScale();
+
+  // ---- intro: the harp answers a passing pointer
+  const harpEl = $('.harp'), strs = [...root.querySelectorAll('.st')];
+  let lastHit = -1, lastHitT = 0;
+  function pluck(el, amp) {
+    el.animate([
+      { transform: `translateX(${amp}px)` }, { transform: `translateX(${-amp * .8}px)` }, { transform: `translateX(${amp * .55}px)` },
+      { transform: `translateX(${-amp * .3}px)` }, { transform: 'translateX(0)' }], { duration: 520, easing: 'ease-out' });
+    el.querySelector('.gl').animate([{ opacity: .95 }, { opacity: 0 }], { duration: 1500, easing: 'ease-out' });
+  }
+  root.querySelector('.veil').addEventListener('pointermove', (e) => {
+    if (phase !== 'intro') return;
+    const r = harpEl.getBoundingClientRect(), k = r.width / 400;
+    const x = (e.clientX - r.left) / k, y = (e.clientY - r.top) / k;
+    if (y < 20 || y > 330) return;
+    let bi = -1, bd = 9;
+    strs.forEach((el, i) => { const d = Math.abs(+el.dataset.x - x); if (d < bd) { bd = d; bi = i; } });
+    const now = performance.now();
+    if (bi < 0 || (bi === lastHit && now - lastHitT < 450)) return;
+    lastHit = bi; lastHitT = now;
+    pluck(strs[bi], 1.4);
+  }, { passive: true });
 
   const ui = {
     el: root,
@@ -206,6 +334,7 @@ export function createUI({ scales = [], scaleId } = {}) {
       root.dataset.phase = p;
       if (p !== 'intro' && p !== 'loading') wake();
       if (!playing()) { closeMenu(false); clearTimeout(idleT); }
+      panel.inert = !(bookIsOpen && playing());
     },
     setLoading(f) {
       if (f == null || Number.isNaN(f)) {
@@ -218,7 +347,7 @@ export function createUI({ scales = [], scaleId } = {}) {
         track.setAttribute('aria-valuenow', Math.round(v * 100));
       }
     },
-    setScale(id) { current = id; paintScale(); },
+    setScale(id) { current = id; paintScale(); if (BOOK.some((c) => c.scaleId === id)) gotoChapter(chapterOf(id), chapterOf(id) === chap); else renderChapter(true); },
     setRecording(on, seconds) {
       if (on !== recording) {
         recording = on;
@@ -243,6 +372,26 @@ export function createUI({ scales = [], scaleId } = {}) {
       save.download = filename || 'airharp.webm';
       chip.dataset.show = '';
       armChip(12000);
+    },
+    onVerse(f) { cb.verse = f; },
+    onBookToggle(f) {
+      cb.bookToggle = f;
+      if (notifyRestore) { notifyRestore = false; Promise.resolve().then(() => f(true)); }
+    },
+    toggleBook(force) { setBook(force === undefined ? !bookIsOpen : !!force); },
+    bookOpen() { return bookIsOpen; },
+    bookRect() {
+      if (!bookIsOpen) return null;
+      const w = panel.offsetParent.getBoundingClientRect();   // layout box, ignoring the open/close slide
+      return new DOMRect(w.left + panel.offsetLeft, w.top + panel.offsetTop, panel.offsetWidth, panel.offsetHeight);
+    },
+    setVerse(state) {
+      vstate = state && state.id ? { id: state.id, index: state.index | 0, mode: state.mode || 'follow' } : null;
+      if (vstate) {
+        const ci = BOOK.findIndex((c) => (c.verses || []).some((v) => v.id === vstate.id));
+        if (ci >= 0 && ci !== chap) { chap = ci; renderChapter(); }
+      }
+      paintVerse(true);
     },
     wake
   };

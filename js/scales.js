@@ -34,6 +34,10 @@ export function lengthToMidi(len, viewW, viewH) {
   return Math.min(MIDI_MAX, Math.max(MIDI_MIN, m));
 }
 
+export function midiToLength(midi, viewW, viewH) {
+  return Math.sqrt(viewW * viewH) * 0.358 * Math.pow(2, (62 - midi) / 12);
+}
+
 // Nearest allowed note. `current` adds a little hysteresis so a held
 // endpoint sitting on a boundary doesn't flicker between two notes.
 export function snap(cont, scale, current = null) {

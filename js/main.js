@@ -8,6 +8,7 @@ import { Gestures } from './gestures.js';
 import { Pointers } from './pointer.js';
 import { Renderer } from './render.js';
 import { Recorder } from './recorder.js';
+import { Verses } from './verse.js';
 
 const canvas = document.getElementById('stage');
 const video = document.getElementById('cam');
@@ -28,7 +29,8 @@ const tracker = new Tracker();
 const recorder = new Recorder(canvas, () => harp.stream);
 let lastActivity = 0, everMade = false;
 
-const gestures = new Gestures({ field, harp, fx: renderer, view, scale, onActivity: () => { lastActivity = performance.now() / 1000; } });
+let verses = null;
+const gestures = new Gestures({ field, harp, fx: renderer, view, scale, onActivity: () => { lastActivity = performance.now() / 1000; }, onPluck: (s, t) => verses?.onPluck(s, t) });
 const pointers = new Pointers(canvas, field, gestures);
 field.onChange = () => { ui.setStringCount(field.strings.length); if (field.strings.length) everMade = true; };
 ui.setStringCount(0);
@@ -82,8 +84,19 @@ function setScale(id) {
 }
 ui.onScale(setScale);
 
+// ---- notes book ---------------------------------------------------------------
+verses = new Verses({ field, harp, fx: renderer, view, ui, setScale, bookRect: () => ui.bookRect?.() });
+ui.onVerse?.(({ chapter, verse, action }) => {
+  const t = performance.now() / 1000;
+  lastActivity = t;
+  if (action === 'start') verses.start(chapter, verse, t);
+  else if (action === 'listen') verses.listen(t);
+  else verses.stop();
+});
+ui.onBookToggle?.(open => { renderer.labels = open; });
+
 ui.onUndo(() => { if (field.undo()) for (const s of field.strings) s.glow = 0.4; });
-ui.onClear(() => { for (const s of field.strings) { harp.damp(s, 0.08); renderer.puff(s.at(0.5)); } field.clear(); });
+ui.onClear(() => { verses.stop(); for (const s of field.strings) { harp.damp(s, 0.08); renderer.puff(s.at(0.5)); } field.clear(); });
 
 async function toggleRecord() {
   if (recorder.on) {
@@ -102,7 +115,8 @@ addEventListener('keydown', e => {
   if ((e.ctrlKey || e.metaKey) && k === 'z') { e.preventDefault(); ui.wake(); field.undo(); return; }
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   if (k === 'z') field.undo();
-  else if (k === 'c') { for (const s of field.strings) harp.damp(s, 0.08); field.clear(); }
+  else if (k === 'c') { verses.stop(); for (const s of field.strings) harp.damp(s, 0.08); field.clear(); }
+  else if (k === 'b') ui.toggleBook?.();
   else if (k === 'r' && phase !== 'intro') toggleRecord();
   else if (k === 's') setScale(SCALES[(SCALES.indexOf(scale) + 1) % SCALES.length].id);
   else if (k >= '1' && k <= String(SCALES.length)) setScale(SCALES[+k - 1].id);
@@ -129,7 +143,7 @@ function frame(now) {
     hands = tracker.update(video, renderer.mapper(video), now);
   }
   const agents = (camOn ? hands : []).concat(pointers.agents(), extra);
-  if (phase === 'live' || phase === 'nocamera') gestures.update(agents, t);
+  if (phase === 'live' || phase === 'nocamera') { gestures.update(agents, t); verses.update(t); }
 
   renderer.draw(t, dt, {
     video, live: camOn, field, drafts: gestures.drafts, agents, scale, debug, busy: gestures.busyEnds(),
@@ -137,7 +151,7 @@ function frame(now) {
 
   if (phase === 'live' || phase === 'nocamera') {
     const idle = t - lastActivity;
-    ui.showHint(!field.strings.length && !gestures.drafts.length && idle > (everMade ? 8 : 0.6));
+    ui.showHint(!field.strings.length && !gestures.drafts.length && !verses.active && idle > (everMade ? 8 : 0.6));
   }
   if (recorder.on && now - recTick > 250) { recTick = now; ui.setRecording(true, recorder.seconds); }
   requestAnimationFrame(frame);
@@ -145,4 +159,4 @@ function frame(now) {
 requestAnimationFrame(frame);
 
 // Small handle for tinkering in the console (and for automated tests).
-window.airharp = { field, gestures, harp, tracker, renderer, setScale, setAgents: a => { extra = a || []; } };
+window.airharp = { field, gestures, harp, tracker, renderer, setScale, verses, ui, setAgents: a => { extra = a || []; } };

@@ -12,8 +12,8 @@ const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const dist = (p, q) => Math.hypot(p.x - q.x, p.y - q.y);
 
 export class Gestures {
-  constructor({ field, harp, fx, view, scale, onActivity }) {
-    Object.assign(this, { field, harp, fx, view, scale, onActivity });
+  constructor({ field, harp, fx, view, scale, onActivity, onPluck }) {
+    Object.assign(this, { field, harp, fx, view, scale, onActivity, onPluck });
     this.mem = new Map();
     this.drafts = [];
     this.cool = new Map();
@@ -30,6 +30,7 @@ export class Gestures {
       if (!m) { m = { mode: 'idle', pinch: false, ignore: false, tips: new Map() }; this.mem.set(ag.id, m); }
       m.seen = t;
       m.pt = ag.pinchPt;
+      m.kind = ag.kind;
 
       if (ag.pinch && !m.pinch) {
         if (ag.fast) m.ignore = true; else this._start(ag, m, t);
@@ -47,8 +48,9 @@ export class Gestures {
     // Hands that vanished (tracking dropout): wait a moment, then let go.
     for (const [id, m] of this.mem) {
       if (seen.has(id)) continue;
-      if (t - m.seen > 0.28) {
-        if (m.pinch && !m.ignore) this._end({ id, pinchPt: m.pt }, m, t);
+      const busy = m.mode === 'draw' || m.mode === 'end' || m.mode === 'pull';
+      if (t - m.seen > (busy && m.kind === 'hand' ? 0.5 : 0.28)) {
+        if (m.pinch && !m.ignore) this._end({ id, pinchPt: m.pt }, m, t, true);   // lost, not released
         this.mem.delete(id);
       }
     }
@@ -82,12 +84,13 @@ export class Gestures {
       (t - d.born < 0.7 || dist(d.a, d.b) < this.u * 0.07));
     if (join) {
       join.agents.push(ag.id);
+      join.hand = join.hand || ag.kind === 'hand';
       const other = this.mem.get(join.agents[0]);
       if (other?.pt) join.a = { ...other.pt };
       join.b = { ...p };
       Object.assign(m, { mode: 'draw', draft: join });
     } else {
-      const d = { agents: [ag.id], a: { ...p }, b: { ...p }, born: t, midi: null };
+      const d = { agents: [ag.id], a: { ...p }, b: { ...p }, born: t, midi: null, hand: ag.kind === 'hand' };
       this.drafts.push(d);
       Object.assign(m, { mode: 'draw', draft: d });
     }
@@ -129,7 +132,7 @@ export class Gestures {
     }
   }
 
-  _end(ag, m, t) {
+  _end(ag, m, t, lost = false) {
     const field = this.field;
     if (m.mode === 'end') {
       const s = m.str;
@@ -147,13 +150,14 @@ export class Gestures {
     } else if (m.mode === 'pull') {
       const s = m.str, pl = s.pull;
       s.pull = null;
-      if (pl) {
+      if (pl && !lost) {
         const base = s.at(pl.s), disp = dist(pl, base);
         if (disp > 4) {
           const vel = clamp(disp / (s.len * 0.2), 0.2, 1);
           this.harp.pluck(s, { vel, pos: pl.s, pan: this.pan(base) });
           this.fx.excite(s, vel, pl.s, t, disp);
           this._quiet(s, ag.id, t);
+          this.onPluck?.(s, t);
         }
       }
     } else if (m.mode === 'draw') {
@@ -163,7 +167,9 @@ export class Gestures {
         const o = this.mem.get(id);
         if (o && o !== m) o.mode = 'wait';
       }
-      if (dist(d.a, d.b) >= this._minLen()) {
+      // Hands must mean it: tracked all the way to a real release, held a moment, pulled a real distance.
+      const ok = !lost && t - d.born >= (d.hand ? 0.25 : 0.06) && dist(d.a, d.b) >= this._minLen(d.hand);
+      if (ok) {
         const s = field.create(d.a, d.b, this.view, this.scale);
         s.born = t;
         for (const id of d.agents) this._quiet(s, id, t);
@@ -175,7 +181,7 @@ export class Gestures {
     m.mode = 'idle'; m.str = null; m.draft = null;
   }
 
-  _minLen() { return Math.max(28, this.u * 0.045); }
+  _minLen(hand = false) { return hand ? Math.max(40, this.u * 0.06) : Math.max(28, this.u * 0.045); }
 
   _quiet(s, id, t) { s.quietFor = id; s.quietUntil = t + 0.35; }
 
@@ -206,6 +212,7 @@ export class Gestures {
       for (const h of hits) {
         const pt = h.s.at(h.u);
         this.harp.pluck(h.s, { vel, pos: h.u, delay: (h.t - hits[0].t) * dt, pan: this.pan(pt) });
+        this.onPluck?.(h.s, t);
         this.fx.excite(h.s, vel, h.u, t, 0, { x: (tip.x - prev.x) / move, y: (tip.y - prev.y) / move });
       }
       this.onActivity();
