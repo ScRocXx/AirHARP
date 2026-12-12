@@ -1,9 +1,13 @@
-# ito
+# AirHARP
 
 An air harp. Draw strings of light in mid-air with your hands, then play them.
 A string's length sets its pitch, like a real string: shorter means higher.
 
-## Run it
+## Play online
+
+Open **[https://scrocxx.github.io/string-cam/](https://scrocxx.github.io/string-cam/)**, press **begin**, and allow camera access.
+
+## Run locally
 
 **Windows:** double-click `start.bat`
 **macOS / Linux:** `./start.sh`

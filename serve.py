@@ -1,4 +1,4 @@
-"""Serve ito on http://localhost:5173 with correct MIME types.
+"""Serve AirHARP on http://localhost:5173 with correct MIME types.
 
 Camera access needs a secure origin, and localhost counts as one.
 Usage:  python serve.py [port]
@@ -24,7 +24,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
 socketserver.TCPServer.allow_reuse_address = True
 with socketserver.ThreadingTCPServer(('127.0.0.1', PORT), Handler) as httpd:
     url = f'http://localhost:{PORT}'
-    print(f'ito is running at {url}  (Ctrl+C to stop)')
+    print(f'AirHARP is running at {url}  (Ctrl+C to stop)')
     threading.Timer(0.6, lambda: webbrowser.open(url)).start()
     try:
         httpd.serve_forever()

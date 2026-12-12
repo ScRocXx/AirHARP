@@ -33,7 +33,7 @@ export class Recorder {
         tracks.forEach(t => t.kind === 'video' && t.stop());
         const blob = new Blob(chunks, { type: rec.mimeType || type || 'video/webm' });
         const d = new Date(), z = n => String(n).padStart(2, '0');
-        const name = `ito-${d.getFullYear()}${z(d.getMonth() + 1)}${z(d.getDate())}-${z(d.getHours())}${z(d.getMinutes())}${z(d.getSeconds())}.${ext}`;
+        const name = `airharp-${d.getFullYear()}${z(d.getMonth() + 1)}${z(d.getDate())}-${z(d.getHours())}${z(d.getMinutes())}${z(d.getSeconds())}.${ext}`;
         res({ url: URL.createObjectURL(blob), name, size: blob.size });
       };
     });

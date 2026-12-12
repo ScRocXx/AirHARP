@@ -1,4 +1,4 @@
-// ito — chrome. Quiet, small, fades while playing.
+// AirHARP — chrome. Quiet, small, fades while playing.
 const ico = (d, s = 20) =>
   `<svg viewBox="0 0 24 24" width="${s}" height="${s}" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 
@@ -35,14 +35,18 @@ const hint = `
 </svg>`;
 
 const mark = `
-<svg class="mark" viewBox="0 0 240 120" role="img" aria-label="ito">
-  <defs><linearGradient id="thr" x1="-160" x2="400" y1="0" y2="0" gradientUnits="userSpaceOnUse">
-    <stop offset="0" stop-color="#f3e9d8" stop-opacity="0"/><stop offset=".38" stop-color="#f3e9d8" stop-opacity=".4"/>
-    <stop offset=".62" stop-color="#f3e9d8" stop-opacity=".4"/><stop offset="1" stop-color="#f3e9d8" stop-opacity="0"/></linearGradient></defs>
-  <path class="thread" d="M-160 52H400"/>
-  <path class="stem" d="M44 52v48"/><circle class="dot" cx="44" cy="28" r="3.6"/>
-  <path class="stem" d="M104 28v56q0 16 16 16h6M88 52h34"/>
-  <circle class="stem" cx="190" cy="76" r="24"/>
+<svg class="mark" viewBox="0 0 445 120" role="img" aria-label="AirHARP">
+  <defs><linearGradient id="thr" x1="-180" x2="625" y1="0" y2="0" gradientUnits="userSpaceOnUse">
+    <stop offset="0" stop-color="#f3e9d8" stop-opacity="0"/><stop offset=".34" stop-color="#f3e9d8" stop-opacity=".4"/>
+    <stop offset=".66" stop-color="#f3e9d8" stop-opacity=".4"/><stop offset="1" stop-color="#f3e9d8" stop-opacity="0"/></linearGradient></defs>
+  <path class="thread" d="M-180 54H625"/>
+  <path class="stem" d="M19 98L44 28l25 70M29 70h30"/>
+  <path class="stem" d="M92 54v44"/><circle class="dot" cx="92" cy="34" r="3.6"/>
+  <path class="stem" d="M118 54v44M118 70q0-16 16-16h8"/>
+  <path class="stem" d="M176 28v70M220 28v70M176 62h44"/>
+  <path class="stem" d="M244 98l25-70 25 70M254 70h30"/>
+  <path class="stem" d="M318 28v70M318 28h24a17.5 17.5 0 0 1 0 35h-24m22 0l20 35"/>
+  <path class="stem" d="M384 28v70M384 28h24a17.5 17.5 0 0 1 0 35h-24"/>
 </svg>`;
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -75,7 +79,7 @@ export function createUI({ scales = [], scaleId } = {}) {
   <div class="hint" aria-hidden="true">${hint}</div>
   <button class="tb camoff" type="button" title="Camera off. Try again" aria-label="Camera off. Try again">${ICONS.camoff}</button>
   <div class="chip" role="status"><a class="save" href="#" download>${ICONS.save}<span>Save clip</span></a><button class="tb dismiss" type="button" aria-label="Dismiss">${ICONS.close}</button></div>
-  <div class="dock" role="toolbar" aria-label="ito">
+  <div class="dock" role="toolbar" aria-label="AirHARP">
     <div class="menu" role="listbox" aria-label="Scale"></div>
     <button class="tb scale" type="button" aria-haspopup="listbox" aria-expanded="false" aria-label="Scale">${ICONS.scale}<span></span></button>
     <i class="sep"></i>
@@ -236,7 +240,7 @@ export function createUI({ scales = [], scaleId } = {}) {
     showHint(show) { hintEl.classList.toggle('show', !!show); },
     clipReady(url, filename) {
       save.href = url;
-      save.download = filename || 'ito.webm';
+      save.download = filename || 'airharp.webm';
       chip.dataset.show = '';
       armChip(12000);
     },

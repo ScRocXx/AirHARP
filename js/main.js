@@ -17,7 +17,7 @@ const store = {
   set(k, v) { try { localStorage.setItem(k, v); } catch (_) {} },
 };
 
-let scale = scaleById(store.get('ito.scale', 'hirajoshi'));
+let scale = scaleById(store.get('airharp.scale', store.get('ito.scale', 'hirajoshi')));
 const ui = createUI({ scales: SCALES.map(({ id, name, notes }) => ({ id, name, notes })), scaleId: scale.id });
 
 const renderer = new Renderer(canvas, theme);
@@ -78,7 +78,7 @@ function setScale(id) {
   gestures.scale = scale;
   field.rescale(scale);
   ui.setScale(scale.id);
-  store.set('ito.scale', scale.id);
+  store.set('airharp.scale', scale.id);
 }
 ui.onScale(setScale);
 
@@ -145,4 +145,4 @@ function frame(now) {
 requestAnimationFrame(frame);
 
 // Small handle for tinkering in the console (and for automated tests).
-window.ito = { field, gestures, harp, tracker, renderer, setScale, setAgents: a => { extra = a || []; } };
+window.airharp = { field, gestures, harp, tracker, renderer, setScale, setAgents: a => { extra = a || []; } };

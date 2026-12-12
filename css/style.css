@@ -28,7 +28,7 @@ html,body{margin:0;height:100%;background:var(--ink);overflow:hidden;overscroll-
 .idle-art .g{stroke:var(--amber);stroke-width:2.5;fill:none;opacity:0;filter:blur(2.5px);animation:pluck 9s ease-in-out infinite}
 .idle-art circle{fill:rgba(243,233,216,.4)}
 @keyframes pluck{0%,6%{opacity:0}9%{opacity:.8}30%{opacity:0}100%{opacity:0}}
-.mark{position:relative;width:clamp(150px,26vw,250px);overflow:visible}
+.mark{position:relative;width:clamp(230px,62vw,420px);overflow:visible}
 .mark .stem{stroke:var(--light);stroke-width:2;fill:none;stroke-linecap:round;stroke-linejoin:round}
 .mark .dot{fill:var(--amber);filter:drop-shadow(0 0 6px rgba(240,164,60,.7))}
 .mark .thread{stroke:url(#thr);stroke-width:1}
